@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WhatsApp Multi-Conta</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Tela de senha (se DASHBOARD_PASSWORD estiver definido no servidor) -->
+  <div id="auth-overlay" class="overlay hidden">
+    <div class="modal">
+      <h2>Dashboard protegido</h2>
+      <input id="auth-password" type="password" placeholder="Senha do dashboard" autofocus />
+      <button id="auth-submit">Entrar</button>
+      <p class="hint">Defina DASHBOARD_PASSWORD no servidor para ativar esta tela.</p>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">📱 WhatsApp Multi-Conta</div>
+    <div id="account-switcher" class="accounts"></div>
+    <div class="actions">
+      <button id="btn-add">+ Adicionar conta</button>
+      <button id="btn-view-chat" class="toggle active">Chat</button>
+      <button id="btn-view-kanban" class="toggle">Kanban</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- VISAO CHAT -->
+    <section id="view-chat" class="view">
+      <aside class="chatlist">
+        <input id="chat-search" placeholder="Buscar conversa..." />
+        <div id="chat-items"></div>
+      </aside>
+
+      <div class="conversation">
+        <div id="conv-header"></div>
+        <div id="messages"></div>
+        <div class="composer">
+          <textarea id="composer-text" placeholder="Digite sua mensagem..." rows="2"></textarea>
+          <button id="btn-send">Enviar</button>
+        </div>
+      </div>
+
+      <aside class="contact-panel">
+        <h3>Contato</h3>
+        <div id="contact-info"></div>
+
+        <label>Etapa (Kanban)</label>
+        <select id="contact-column"></select>
+
+        <label>Tags (separadas por vírgula)</label>
+        <input id="contact-tags" placeholder="ex: lead, urgente" />
+
+        <label>Anotações</label>
+        <textarea id="contact-note" rows="4" placeholder="Observações comerciais..."></textarea>
+
+        <button id="btn-save-contact">Salvar contato</button>
+
+        <hr />
+        <h3>Respostas rápidas</h3>
+        <div id="templates"></div>
+        <button id="btn-manage-templates" class="ghost">Gerenciar respostas</button>
+      </aside>
+    </section>
+
+    <!-- VISAO KANBAN -->
+    <section id="view-kanban" class="view hidden">
+      <div class="kanban-toolbar">
+        <span id="kanban-account"></span>
+        <button id="btn-edit-columns" class="ghost">Editar colunas</button>
+      </div>
+      <div id="kanban-board"></div>
+    </section>
+  </main>
+
+  <!-- Modal: adicionar conta -->
+  <div id="add-overlay" class="overlay hidden">
+    <div class="modal">
+      <h2>Conectar um número</h2>
+      <label>Nome da conta</label>
+      <input id="add-name" placeholder="ex: Comercial Pessoal" />
+      <label>Tipo</label>
+      <select id="add-type">
+        <option value="normal">WhatsApp normal</option>
+        <option value="business">WhatsApp Business</option>
+      </select>
+      <label>Número (com DDI, somente dígitos)</label>
+      <input id="add-phone" placeholder="ex: 5511999999999" />
+      <button id="add-submit">Conectar (sem QR)</button>
+      <div id="add-code" class="codebox hidden">
+        <p>No celular, vá em <b>Aparelhos conectados → Conectar um aparelho → Digitar código</b>
+        e insira os 8 dígitos abaixo:</p>
+        <div id="add-code-value" class="code"></div>
+        <p class="hint">Não precisa de câmera. O status mudará para "Conectado" sozinho.</p>
+      </div>
+      <button id="add-cancel" class="ghost">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal: editar colunas -->
+  <div id="cols-overlay" class="overlay hidden">
+    <div class="modal">
+      <h2>Colunas do Kanban</h2>
+      <p class="hint">Uma por linha.</p>
+      <textarea id="cols-text" rows="5"></textarea>
+      <button id="cols-save">Salvar colunas</button>
+      <button id="cols-cancel" class="ghost">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal: respostas rápidas -->
+  <div id="tpl-overlay" class="overlay hidden">
+    <div class="modal wide">
+      <h2>Respostas rápidas</h2>
+      <p class="hint">Uma por linha. Clique numa delas no painel para inserir no chat.</p>
+      <textarea id="tpl-text" rows="8"></textarea>
+      <button id="tpl-save">Salvar</button>
+      <button id="tpl-cancel" class="ghost">Cancelar</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

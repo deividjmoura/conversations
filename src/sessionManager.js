@@ -1,0 +1,233 @@
+// Gerencia múltiplas sessões do WhatsApp (uma por número/celular).
+// Cada sessão tem sua própria pasta de credenciais e seu próprio "store" de mensagens.
+// A conexão usa emparelhamento por código (requestPairingCode) -> NÃO precisa de QR/câmera.
+
+const path = require('path');
+const fs = require('fs');
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers,
+} = require('@whiskeysockets/baileys');
+const { SimpleStore } = require('./store');
+const { serializeMessage, serializeChat } = require('./serialize');
+
+const SESSIONS_DIR = path.join(__dirname, '..', 'sessions');
+
+function ensureDir(d) {
+  fs.mkdirSync(d, { recursive: true });
+}
+
+function normalizePhone(p) {
+  return String(p || '').replace(/\D/g, '');
+}
+
+class SessionManager {
+  constructor({ onEvent } = {}) {
+    this.sessions = new Map();
+    this.onEvent = onEvent || (() => {});
+  }
+
+  list() {
+    return [...this.sessions.entries()].map(([id, s]) => ({
+      id,
+      name: s.meta.name,
+      type: s.meta.type,
+      phoneNumber: s.meta.phoneNumber,
+      status: s.status,
+      me: s.me,
+    }));
+  }
+
+  _emitStatus(session) {
+    this.onEvent('account:status', {
+      id: session.id,
+      status: session.status,
+      me: session.me,
+    });
+    this.onEvent('accounts:list', this.list());
+  }
+
+  async create({ name, type, phoneNumber }) {
+    const clean = normalizePhone(phoneNumber);
+    const id = (normalizePhone(phoneNumber) || 'acct') + '-' + Date.now().toString(36);
+    const folder = path.join(SESSIONS_DIR, id);
+    ensureDir(folder);
+    const meta = { name: name || clean, type: type || 'normal', phoneNumber: clean };
+    this._connect(id, folder, meta);
+    return id;
+  }
+
+  async _connect(id, folder, meta) {
+    let state, saveCreds;
+    try {
+      ({ state, saveCreds } = await useMultiFileAuthState(folder));
+    } catch (e) {
+      this.onEvent('account:status', { id, status: 'error', error: String(e && e.message || e) });
+      return;
+    }
+
+    const storeFile = path.join(folder, 'store.json');
+    const store = new SimpleStore();
+    if (fs.existsSync(storeFile)) {
+      try { store.readFromFile(storeFile); } catch (e) { /* ignore */ }
+    }
+    const writeStore = () => { try { store.writeToFile(storeFile); } catch (e) { /* ignore */ } };
+    const writeTimer = setInterval(writeStore, 10_000);
+
+    let version = [2, 3000, 0];
+    try {
+      const r = await fetchLatestBaileysVersion();
+      if (r && r.version) version = r.version;
+    } catch (e) { /* usa default */ }
+
+    let sock;
+    try {
+      sock = makeWASocket({
+        version,
+        auth: state,
+        printQRInTerminal: false,
+        browser: Browsers.macOS('Desktop'),
+        syncFullHistory: process.env.SYNC_HISTORY !== 'false',
+        connectTimeoutMs: 30_000,
+      });
+    } catch (e) {
+      clearInterval(writeTimer);
+      this.onEvent('account:status', { id, status: 'error', error: String(e && e.message || e) });
+      return;
+    }
+
+    store.bind(sock.ev);
+
+    const session = {
+      id, meta, sock, store, status: 'connecting',
+      me: sock.user || null, writeTimer, pairingRequested: false,
+    };
+    this.sessions.set(id, session);
+
+    sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('connection.update', async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+      if (qr) {
+        // modo QR não é usado aqui; ignorado de propósito (câmeras quebradas).
+      }
+      if (connection === 'connecting') {
+        session.status = 'connecting';
+        // Solicita código de emparelhamento somente se ainda não registrado.
+        if (!state.creds.registered && !session.pairingRequested && session.meta.phoneNumber) {
+          session.pairingRequested = true;
+          try {
+            const code = await sock.requestPairingCode(session.meta.phoneNumber);
+            session.status = 'pairing';
+            this.onEvent('account:code', { id, code });
+          } catch (err) {
+            session.pairingRequested = false;
+            this.onEvent('account:status', {
+              id, status: 'pairing_error',
+              error: String((err && err.message) || err),
+            });
+          }
+        }
+        this._emitStatus(session);
+      } else if (connection === 'open') {
+        session.status = 'connected';
+        session.reconnectAttempts = 0;
+        session.me = sock.user;
+        this.onEvent('account:status', { id, status: 'connected', me: sock.user });
+        this.onEvent('accounts:list', this.list());
+        writeStore();
+      } else if (connection === 'close') {
+        const statusCode = lastDisconnect && lastDisconnect.error && lastDisconnect.error.output
+          ? lastDisconnect.error.output.statusCode
+          : undefined;
+        const loggedOut = statusCode === DisconnectReason.loggedOut;
+        clearInterval(writeTimer);
+        if (loggedOut) {
+          session.status = 'logged_out';
+          this.onEvent('account:status', { id, status: 'logged_out' });
+        } else {
+          this.onEvent('account:status', { id, status: 'disconnected' });
+          // reconecta com backoff (evita "furar" CPU se a rede cair)
+          const attempt = (session.reconnectAttempts = (session.reconnectAttempts || 0) + 1);
+          const delay = Math.min(5000 * Math.pow(2, attempt - 1), 30000);
+          this.onEvent('account:status', { id, status: 'reconnecting', delay });
+          setTimeout(() => this._reconnect(id, folder, meta), delay);
+        }
+      }
+    });
+
+    sock.ev.on('messages.upsert', ({ messages }) => {
+      for (const m of messages || []) {
+        const sm = serializeMessage(m);
+        if (sm) this.onEvent('message:new', { id, message: sm });
+      }
+      writeStore();
+    });
+
+    sock.ev.on('chats.upsert', (chats) => {
+      this.onEvent('chats:update', { id, chats: (chats || []).map(serializeChat).filter(Boolean) });
+      writeStore();
+    });
+    sock.ev.on('chats.update', (chats) => {
+      this.onEvent('chats:update', { id, chats: (chats || []).map(serializeChat).filter(Boolean) });
+    });
+    sock.ev.on('contacts.upsert', () => { /* mantido no store */ });
+  }
+
+  _reconnect(id, folder, meta) {
+    const old = this.sessions.get(id);
+    if (old && old.sock) {
+      try { old.sock.ev.removeAllListeners(); } catch (e) {}
+      try { old.sock.end?.(undefined); } catch (e) {}
+      if (old.writeTimer) clearInterval(old.writeTimer);
+    }
+    this._connect(id, folder, meta);
+  }
+
+  get(id) {
+    return this.sessions.get(id);
+  }
+
+  async logout(id) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    try { if (s.sock && s.sock.logout) await s.sock.logout(); } catch (e) {}
+    if (s.writeTimer) clearInterval(s.writeTimer);
+    this.sessions.delete(id);
+    fs.rmSync(path.join(SESSIONS_DIR, id), { recursive: true, force: true });
+  }
+
+  loadMessages(id, jid, limit = 50) {
+    const s = this.sessions.get(id);
+    if (!s) return [];
+    let msgs = [];
+    try { msgs = s.store.loadMessages(jid, limit) || []; } catch (e) { msgs = []; }
+    return msgs.map(serializeMessage).filter(Boolean);
+  }
+
+  listChats(id) {
+    const s = this.sessions.get(id);
+    if (!s) return [];
+    try { return s.store.chatsAll().map(serializeChat).filter(Boolean); }
+    catch (e) { return []; }
+  }
+
+  listContacts(id) {
+    const s = this.sessions.get(id);
+    if (!s) return [];
+    try { return s.store.contactsAll().map(serializeContact).filter(Boolean); }
+    catch (e) { return []; }
+  }
+
+  async sendMessage(id, jid, text) {
+    const s = this.sessions.get(id);
+    if (!s || !s.sock) throw new Error('Sessão não encontrada ou desconectada');
+    const res = await s.sock.sendMessage(jid, { text });
+    return serializeMessage(res);
+  }
+}
+
+module.exports = { SessionManager };
