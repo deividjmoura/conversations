@@ -12,7 +12,7 @@ function load() {
   try {
     if (fs.existsSync(FILE)) return JSON.parse(fs.readFileSync(FILE, 'utf8'));
   } catch (e) { /* ignore */ }
-  return { accounts: {}, columns: {}, kanban: {}, templates: {} };
+  return { accounts: {}, columns: {}, kanban: {}, templates: {}, schedules: {} };
 }
 
 let state = load();
@@ -29,6 +29,31 @@ function save() {
 }
 
 function getState() { return state; }
+
+// ---- Agendamentos de mensagens ----
+function addSchedule(accountId, sched) {
+  if (!state.schedules[accountId]) state.schedules[accountId] = [];
+  state.schedules[accountId].push(sched); // { id, jid, text, at, status }
+  save();
+}
+function removeSchedule(accountId, schedId) {
+  if (!state.schedules[accountId]) return;
+  state.schedules[accountId] = state.schedules[accountId].filter((s) => s.id !== schedId);
+  save();
+}
+function markSchedule(accountId, schedId, status, error) {
+  const arr = state.schedules[accountId] || [];
+  const s = arr.find((x) => x.id === schedId);
+  if (s) { s.status = status; if (error) s.error = error; save(); }
+}
+function getSchedules(accountId) { return state.schedules[accountId] || []; }
+function getAllSchedules() {
+  const out = [];
+  Object.entries(state.schedules).forEach(([acc, arr]) => {
+    (arr || []).forEach((s) => out.push(Object.assign({ accountId: acc }, s)));
+  });
+  return out;
+}
 
 function addAccount(id, { name, type, phoneNumber }) {
   state.accounts[id] = { id, name, type, phoneNumber, createdAt: Date.now() };
@@ -82,4 +107,5 @@ function getTemplates(id) {
 module.exports = {
   getState, addAccount, removeAccount, getKanban, setKanbanItem,
   setColumns, setTemplates, getTemplates,
+  addSchedule, removeSchedule, markSchedule, getSchedules, getAllSchedules,
 };

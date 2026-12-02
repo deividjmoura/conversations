@@ -10,9 +10,42 @@ const {
   DisconnectReason,
   fetchLatestBaileysVersion,
   Browsers,
+  downloadContentFromMessage,
 } = require('@whiskeysockets/baileys');
 const { SimpleStore } = require('./store');
 const { serializeMessage, serializeChat } = require('./serialize');
+
+const MEDIA_TYPES = {
+  imageMessage: 'image', videoMessage: 'video', audioMessage: 'audio',
+  documentMessage: 'document', stickerMessage: 'sticker', pttMessage: 'audio',
+};
+
+async function downloadMedia(rawMsg) {
+  const msg = rawMsg && rawMsg.message;
+  if (!msg) return null;
+  let type = null, content = null;
+  for (const k of Object.keys(MEDIA_TYPES)) {
+    if (msg[k]) { type = MEDIA_TYPES[k]; content = msg[k]; break; }
+  }
+  if (!type || !content) return null;
+  try {
+    const stream = await downloadContentFromMessage(content, type);
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    const buffer = Buffer.concat(chunks);
+    const mime = content.mimetype ||
+      (type === 'image' ? 'image/jpeg' :
+       type === 'video' ? 'video/mp4' :
+       type === 'audio' ? 'audio/ogg' : 'application/octet-stream');
+    return { buffer, mime, type, fileName: content.fileName || '' };
+  } catch (e) {
+    return null;
+  }
+}
+
+const MEDIA_SEND_KEY = {
+  image: 'image', video: 'video', audio: 'audio', document: 'document', sticker: 'sticker',
+};
 
 const SESSIONS_DIR = path.join(__dirname, '..', 'sessions');
 
@@ -227,6 +260,34 @@ class SessionManager {
     if (!s || !s.sock) throw new Error('Sessão não encontrada ou desconectada');
     const res = await s.sock.sendMessage(jid, { text });
     return serializeMessage(res);
+  }
+
+  async sendMedia(id, jid, { mediaType, buffer, caption, fileName, mimetype }) {
+    const s = this.sessions.get(id);
+    if (!s || !s.sock) throw new Error('Sessão não encontrada ou desconectada');
+    const key = MEDIA_SEND_KEY[mediaType];
+    if (!key) throw new Error('Tipo de mídia não suportado: ' + mediaType);
+    const content = { [key]: buffer };
+    if (caption) content.caption = caption;
+    if (key === 'document') {
+      content.mimetype = mimetype || 'application/octet-stream';
+      content.fileName = fileName || 'arquivo';
+    }
+    const res = await s.sock.sendMessage(jid, content);
+    return serializeMessage(res);
+  }
+
+  getRawMessage(id, jid, messageId) {
+    const s = this.sessions.get(id);
+    if (!s) return null;
+    const arr = (s.store.messages && s.store.messages.get(jid)) || [];
+    return arr.find((m) => m.key && m.key.id === messageId) || null;
+  }
+
+  async downloadMessageMedia(id, jid, messageId) {
+    const raw = this.getRawMessage(id, jid, messageId);
+    if (!raw) return null;
+    return downloadMedia(raw);
   }
 }
 

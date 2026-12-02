@@ -22,6 +22,7 @@
     <div id="account-switcher" class="accounts"></div>
     <div class="actions">
       <button id="btn-add">+ Adicionar conta</button>
+      <button id="btn-sched" class="ghost" title="Agendamentos">⏰ Agendamentos</button>
       <button id="btn-view-chat" class="toggle active">Chat</button>
       <button id="btn-view-kanban" class="toggle">Kanban</button>
     </div>
@@ -39,8 +40,14 @@
         <div id="conv-header"></div>
         <div id="messages"></div>
         <div class="composer">
-          <textarea id="composer-text" placeholder="Digite sua mensagem..." rows="2"></textarea>
-          <button id="btn-send">Enviar</button>
+          <input type="file" id="composer-file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" hidden />
+          <div id="media-preview" class="media-preview hidden"></div>
+          <div class="composer-row">
+            <button id="btn-attach" class="ghost" title="Anexar mídia">📎</button>
+            <textarea id="composer-text" placeholder="Digite sua mensagem..." rows="2"></textarea>
+            <button id="btn-schedule" class="ghost" title="Agendar envio">⏰</button>
+            <button id="btn-send">Enviar</button>
+          </div>
         </div>
       </div>
 
@@ -70,6 +77,7 @@
     <section id="view-kanban" class="view hidden">
       <div class="kanban-toolbar">
         <span id="kanban-account"></span>
+        <input id="kanban-search" placeholder="Filtrar no board (nome/tag)..." />
         <button id="btn-edit-columns" class="ghost">Editar colunas</button>
       </div>
       <div id="kanban-board"></div>
@@ -119,6 +127,28 @@
       <textarea id="tpl-text" rows="8"></textarea>
       <button id="tpl-save">Salvar</button>
       <button id="tpl-cancel" class="ghost">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal: agendar mensagem -->
+  <div id="schedule-overlay" class="overlay hidden">
+    <div class="modal">
+      <h2>Agendar mensagem</h2>
+      <label>Data e hora de envio</label>
+      <input id="sched-datetime" type="datetime-local" />
+      <label>Mensagem</label>
+      <textarea id="sched-text" rows="3" placeholder="Texto (pode pré-preencher do chat)"></textarea>
+      <button id="sched-send">Agendar</button>
+      <button id="sched-cancel" class="ghost">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal: lista de agendamentos -->
+  <div id="sched-list-overlay" class="overlay hidden">
+    <div class="modal wide">
+      <h2>Agendamentos</h2>
+      <div id="sched-list"></div>
+      <button id="sched-list-close" class="ghost">Fechar</button>
     </div>
   </div>
 

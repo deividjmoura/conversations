@@ -29,6 +29,9 @@ function tsToNum(ts) {
 
 function serializeMessage(m) {
   if (!m) return null;
+  const msg = m.message || {};
+  const mediaTypes = ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage', 'pttMessage'];
+  const media = mediaTypes.find((t) => msg[t]) || null;
   return {
     id: m.key && m.key.id,
     remoteJid: m.key && m.key.remoteJid,
@@ -38,6 +41,7 @@ function serializeMessage(m) {
     timestamp: tsToNum(m.messageTimestamp),
     text: getText(m),
     type: m.message ? Object.keys(m.message)[0] : 'unknown',
+    media: media ? media.replace('Message', '').replace('ptt', 'audio') : null,
     status: m.status,
   };
 }

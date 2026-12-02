@@ -123,3 +123,17 @@ main { flex: 1; overflow: hidden; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--accent); color: var(--text); padding: 10px 16px; border-radius: 10px; z-index: 100; font-size: 13px; }
 .toast.hidden { display: none; }
 .empty { color: var(--muted); padding: 30px; text-align: center; font-size: 14px; }
+
+/* Composer / mídia */
+.composer-row { display: flex; gap: 8px; align-items: flex-end; }
+.composer-row textarea { flex: 1; }
+.media-preview { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.media-preview button { padding: 2px 8px; }
+.msg-media { max-width: 240px; border-radius: 8px; margin-top: 4px; display: block; }
+.msg-media-link { color: var(--accent); font-size: 12px; display: inline-block; margin-top: 4px; }
+.kreply { margin-top: 8px; padding: 4px 10px; font-size: 12px; }
+
+/* Agendamentos */
+.sched-item { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 8px; }
+.sched-item > div:first-child { flex: 1; min-width: 0; }
+.sched-item .hint { margin: 2px 0; }
