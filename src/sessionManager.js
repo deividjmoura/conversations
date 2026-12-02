@@ -52,17 +52,7 @@ function ensureDir(d) {
   fs.mkdirSync(d, { recursive: true });
 }
 
-function normalizePhone(p) {
-  return String(p || '').replace(/\D/g, '');
-}
-
-function validatePhone(phone) {
-  const clean = normalizePhone(phone);
-  if (!/^[1-9]\d{7,14}$/.test(clean)) {
-    throw new Error('Número inválido. Informe o DDI + DDD + número, com 8 a 15 dígitos.');
-  }
-  return clean;
-}
+const { normalizePhone, validatePhone } = require('./phone');
 
 class SessionManager {
   constructor({ onEvent } = {}) {
