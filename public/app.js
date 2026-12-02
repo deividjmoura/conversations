@@ -11,6 +11,7 @@
     chatsArr: [], chatsMap: {}, contactsMap: {},
     currentJid: null, messages: [],
     pendingAddId: null,
+    pendingPairingCodes: {},
     pendingMedia: null,        // { file, name, type, base64 }
     mediaCache: {},            // messageId -> { mime, type, dataUrl }
     mediaLoading: {},          // messageId -> bool
@@ -286,6 +287,7 @@
   });
 
   socket.on('account:code', ({ id, code }) => {
+    APP.pendingPairingCodes[id] = code;
     if (id === APP.pendingAddId) {
       $('#add-code-value').textContent = String(code).replace(/(\d{4})(\d{4})/, '$1-$2');
       $('#add-code').classList.remove('hidden');
@@ -348,7 +350,16 @@
     const phoneNumber = $('#add-phone').value.replace(/\D/g, '');
     if (!phoneNumber) { toast('Digite o número.'); return; }
     socket.emit('account:create', { name, type, phoneNumber }, (res) => {
-      if (res && res.ok) { APP.pendingAddId = res.id; toast('Gerando código de emparelhamento...'); }
+      if (res && res.ok) {
+        APP.pendingAddId = res.id;
+        toast('Gerando código de emparelhamento...');
+        const earlyCode = APP.pendingPairingCodes[res.id];
+        if (earlyCode) {
+          $('#add-code-value').textContent = String(earlyCode).replace(/(\d{4})(\d{4})/, '$1-$2');
+          $('#add-code').classList.remove('hidden');
+          delete APP.pendingPairingCodes[res.id];
+        }
+      }
       else toast('Erro: ' + ((res && res.error) || ''));
     });
   });
