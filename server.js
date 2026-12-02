@@ -167,8 +167,18 @@ setInterval(async () => {
   }
 }, 30_000);
 
-server.listen(PORT, () => {
+async function start() {
+  try {
+    const restored = await sm.restore(appStore.getState().accounts || {});
+    if (restored.length) console.log(`Sessões restauradas: ${restored.length}`);
+  } catch (error) {
+    console.error('Falha ao restaurar sessões salvas:', error && error.message ? error.message : error);
+  }
+  server.listen(PORT, () => {
   console.log(`Dashboard WhatsApp Multi-Conta rodando em http://localhost:${PORT}`);
   if (DASHBOARD_PASSWORD) console.log('Senha do dashboard ATIVADA.');
   if (process.env.WEBHOOK_URL) console.log('Webhook de inbound ATIVADO:', process.env.WEBHOOK_URL);
-});
+  });
+}
+
+start();

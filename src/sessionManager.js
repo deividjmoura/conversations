@@ -52,9 +52,7 @@ function ensureDir(d) {
   fs.mkdirSync(d, { recursive: true });
 }
 
-function normalizePhone(p) {
-  return String(p || '').replace(/\D/g, '');
-}
+const { normalizePhone, validatePhone } = require('./phone');
 
 class SessionManager {
   constructor({ onEvent } = {}) {
@@ -83,13 +81,21 @@ class SessionManager {
   }
 
   async create({ name, type, phoneNumber }) {
-    const clean = normalizePhone(phoneNumber);
-    const id = (normalizePhone(phoneNumber) || 'acct') + '-' + Date.now().toString(36);
+    const clean = validatePhone(phoneNumber);
+    const duplicate = [...this.sessions.values()].find((session) => normalizePhone(session.meta.phoneNumber) === clean);
+    if (duplicate) throw new Error('Este número já está cadastrado neste painel.');
+    ensureDir(SESSIONS_DIR);
+    const id = clean + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
     const folder = path.join(SESSIONS_DIR, id);
     ensureDir(folder);
-    const meta = { name: name || clean, type: type || 'normal', phoneNumber: clean };
-    this._connect(id, folder, meta);
-    return id;
+    const meta = { name: String(name || clean).trim().slice(0, 80), type: type === 'business' ? 'business' : 'normal', phoneNumber: clean };
+    try {
+      await this._connect(id, folder, meta);
+      return id;
+    } catch (error) {
+      if (!this.sessions.has(id)) fs.rmSync(folder, { recursive: true, force: true });
+      throw error;
+    }
   }
 
   async _connect(id, folder, meta) {
@@ -98,7 +104,7 @@ class SessionManager {
       ({ state, saveCreds } = await useMultiFileAuthState(folder));
     } catch (e) {
       this.onEvent('account:status', { id, status: 'error', error: String(e && e.message || e) });
-      return;
+      throw e;
     }
 
     const storeFile = path.join(folder, 'store.json');
@@ -128,7 +134,7 @@ class SessionManager {
     } catch (e) {
       clearInterval(writeTimer);
       this.onEvent('account:status', { id, status: 'error', error: String(e && e.message || e) });
-      return;
+      throw e;
     }
 
     store.bind(sock.ev);
@@ -207,6 +213,26 @@ class SessionManager {
       this.onEvent('chats:update', { id, chats: (chats || []).map(serializeChat).filter(Boolean) });
     });
     sock.ev.on('contacts.upsert', () => { /* mantido no store */ });
+  }
+
+  async restore(savedAccounts = {}) {
+    ensureDir(SESSIONS_DIR);
+    const restored = [];
+    for (const [id, saved] of Object.entries(savedAccounts || {})) {
+      const folder = path.join(SESSIONS_DIR, id);
+      if (!fs.existsSync(folder)) continue;
+      try {
+        await this._connect(id, folder, {
+          name: String(saved.name || saved.phoneNumber || id),
+          type: saved.type === 'business' ? 'business' : 'normal',
+          phoneNumber: normalizePhone(saved.phoneNumber),
+        });
+        restored.push(id);
+      } catch (error) {
+        this.onEvent('account:status', { id, status: 'error', error: String((error && error.message) || error) });
+      }
+    }
+    return restored;
   }
 
   _reconnect(id, folder, meta) {
