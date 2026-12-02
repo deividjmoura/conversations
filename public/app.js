@@ -293,12 +293,13 @@
     }
   });
 
-  socket.on('account:status', ({ id, status }) => {
+  socket.on('account:status', ({ id, status, error }) => {
     const a = APP.accounts.find((x) => x.id === id); if (a) a.status = status; renderAccounts();
     if (id === APP.pendingAddId && status === 'connected') {
       $('#add-overlay').classList.add('hidden'); $('#add-code').classList.add('hidden');
       APP.pendingAddId = null; toast('Conta conectada!'); selectAccount(id);
     }
+    if (status === 'pairing_error') toast('Erro ao gerar código: ' + (error || 'verifique o número e a conexão'));
     if (status === 'logged_out') toast('Conta desconectada (logout no celular).');
   });
 
