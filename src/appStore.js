@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const DATA_DIR = path.join(__dirname, '..', 'data');
+const { DATA_DIR } = require('./config');
 const FILE = path.join(DATA_DIR, 'app.json');
 const DEFAULT_COLUMNS = ['Novo', 'Em atendimento', 'Concluído'];
 

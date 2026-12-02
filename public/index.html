@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WhatsApp Multi-Conta</title>
+  <title>WhatsApp Conversas</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -18,18 +18,14 @@
   </div>
 
   <header class="topbar">
-    <div class="brand">📱 WhatsApp Multi-Conta</div>
+    <div class="brand">📱 WhatsApp</div>
     <div id="account-switcher" class="accounts"></div>
     <div class="actions">
       <button id="btn-add">+ Adicionar conta</button>
-      <button id="btn-sched" class="ghost" title="Agendamentos">⏰ Agendamentos</button>
-      <button id="btn-view-chat" class="toggle active">Chat</button>
-      <button id="btn-view-kanban" class="toggle">Kanban</button>
     </div>
   </header>
 
   <main>
-    <!-- VISAO CHAT -->
     <section id="view-chat" class="view">
       <aside class="chatlist">
         <input id="chat-search" placeholder="Buscar conversa..." />
@@ -55,7 +51,7 @@
         <h3>Contato</h3>
         <div id="contact-info"></div>
 
-        <label>Etapa (Kanban)</label>
+        <label>Etapa</label>
         <select id="contact-column"></select>
 
         <label>Tags (separadas por vírgula)</label>
@@ -71,16 +67,6 @@
         <div id="templates"></div>
         <button id="btn-manage-templates" class="ghost">Gerenciar respostas</button>
       </aside>
-    </section>
-
-    <!-- VISAO KANBAN -->
-    <section id="view-kanban" class="view hidden">
-      <div class="kanban-toolbar">
-        <span id="kanban-account"></span>
-        <input id="kanban-search" placeholder="Filtrar no board (nome/tag)..." />
-        <button id="btn-edit-columns" class="ghost">Editar colunas</button>
-      </div>
-      <div id="kanban-board"></div>
     </section>
   </main>
 
@@ -108,17 +94,6 @@
     </div>
   </div>
 
-  <!-- Modal: editar colunas -->
-  <div id="cols-overlay" class="overlay hidden">
-    <div class="modal">
-      <h2>Colunas do Kanban</h2>
-      <p class="hint">Uma por linha.</p>
-      <textarea id="cols-text" rows="5"></textarea>
-      <button id="cols-save">Salvar colunas</button>
-      <button id="cols-cancel" class="ghost">Cancelar</button>
-    </div>
-  </div>
-
   <!-- Modal: respostas rápidas -->
   <div id="tpl-overlay" class="overlay hidden">
     <div class="modal wide">
@@ -140,15 +115,6 @@
       <textarea id="sched-text" rows="3" placeholder="Texto (pode pré-preencher do chat)"></textarea>
       <button id="sched-send">Agendar</button>
       <button id="sched-cancel" class="ghost">Cancelar</button>
-    </div>
-  </div>
-
-  <!-- Modal: lista de agendamentos -->
-  <div id="sched-list-overlay" class="overlay hidden">
-    <div class="modal wide">
-      <h2>Agendamentos</h2>
-      <div id="sched-list"></div>
-      <button id="sched-list-close" class="ghost">Fechar</button>
     </div>
   </div>
 

@@ -1,4 +1,4 @@
-/* Painel WhatsApp Multi-Conta — front (vanilla JS + Socket.IO) */
+/* Painel WhatsApp — conversas (vanilla JS + Socket.IO) */
 (function () {
   'use strict';
 
@@ -14,7 +14,6 @@
     pendingMedia: null,        // { file, name, type, base64 }
     mediaCache: {},            // messageId -> { mime, type, dataUrl }
     mediaLoading: {},          // messageId -> bool
-    kanbanFilter: '',
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -53,10 +52,14 @@
     return jid.replace('@s.whatsapp.net', '').replace('@g.us', ' (grupo)');
   }
 
-  // ---------- Contas ----------
+  // ---------- Contas (troca de conta) ----------
   function renderAccounts() {
     const wrap = $('#account-switcher');
     wrap.innerHTML = '';
+    if (!APP.accounts.length) {
+      wrap.appendChild(el('span', { class: 'chat-time', text: 'Nenhuma conta ainda' }));
+      return;
+    }
     APP.accounts.forEach((a) => {
       wrap.appendChild(el('div', { class: 'acc-chip' + (a.id === APP.currentAccountId ? ' active' : ''),
         onclick: () => selectAccount(a.id) }, [
@@ -84,10 +87,8 @@
     socket.emit('chat:list', { id }, (chats) => { mergeChats(id, chats); renderChats(); });
     socket.emit('chat:contacts', { id }, (contacts) => {
       (contacts || []).forEach((c) => { if (c.jid && c.name) APP.contactsMap[c.jid] = c.name; });
-      renderChats(); renderKanban();
+      renderChats();
     });
-    if (!$('#view-kanban').classList.contains('hidden')) renderKanban();
-    $('#kanban-account').textContent = 'Conta: ' + (APP.accounts.find((a) => a.id === id)?.name || id);
   }
 
   // ---------- Chats ----------
@@ -105,7 +106,7 @@
     const q = ($('#chat-search').value || '').toLowerCase();
     const list = APP.chatsArr.filter((c) => !q || displayName(c.jid).toLowerCase().includes(q));
     if (!list.length) {
-      box.appendChild(el('div', { class: 'empty', text: APP.accounts.length ? 'Nenhuma conversa ainda.' : 'Adicione uma conta.' }));
+      box.appendChild(el('div', { class: 'empty', text: APP.accounts.length ? 'Nenhuma conversa ainda.' : 'Adicione uma conta para começar.' }));
       return;
     }
     list.forEach((c) => {
@@ -150,9 +151,8 @@
       if (cached.type === 'audio') return el('audio', { src: cached.dataUrl, controls: 'controls' });
       return el('a', { class: 'msg-media-link', href: cached.dataUrl, download: '', text: '📎 baixar arquivo' });
     }
-    const btn = el('button', { class: 'ghost', text: '📎 ' + (m.media || 'mídia'),
-      onclick: () => fetchMedia(m) });
-    if (m.fromMe) fetchMedia(m); // auto-carrega o que a gente mesmo enviou
+    const btn = el('button', { class: 'ghost', text: '📎 ' + (m.media || 'mídia'), onclick: () => fetchMedia(m) });
+    if (m.fromMe) fetchMedia(m);
     return btn;
   }
 
@@ -220,7 +220,7 @@
     box.appendChild(el('button', { class: 'ghost', text: '✕', onclick: () => { APP.pendingMedia = null; renderMediaPreview(); } }));
   }
 
-  // ---------- Painel do contato (Kanban + notas + tags) ----------
+  // ---------- Painel do contato (etapa + notas + tags) ----------
   function renderContactPanel() {
     const info = $('#contact-info'); const sel = $('#contact-column');
     info.innerHTML = ''; sel.innerHTML = '';
@@ -251,51 +251,7 @@
       [el('span', { text: t.length > 60 ? t.slice(0, 60) + '…' : t })])));
   }
 
-  // ---------- Kanban ----------
-  function renderKanban() {
-    const board = $('#kanban-board'); board.innerHTML = '';
-    const acc = APP.currentAccountId;
-    if (!acc) { board.appendChild(el('div', { class: 'empty', text: 'Selecione uma conta.' })); return; }
-    const cols = APP.appState.columns[acc] || ['Novo', 'Em atendimento', 'Concluído'];
-    const items = APP.appState.kanban[acc] || {};
-    const f = APP.kanbanFilter.toLowerCase();
-    cols.forEach((col, idx) => {
-      const cards = APP.chatsArr.filter((c) => {
-        const it = items[c.jid];
-        if (it && it.column) { if (it.column !== col) return false; }
-        else if (idx !== 0) return false;
-        if (f) {
-          const name = displayName(c.jid).toLowerCase();
-          const tags = (it.tags || []).join(' ').toLowerCase();
-          if (!name.includes(f) && !tags.includes(f)) return false;
-        }
-        return true;
-      });
-      const cardBox = el('div', { class: 'kcol-cards',
-        ondragover: (e) => e.preventDefault(),
-        ondrop: (e) => {
-          e.preventDefault();
-          const jid = e.dataTransfer.getData('text/plain');
-          if (jid) socket.emit('kanban:move', { id: acc, jid, column: col }, () => {});
-        } },
-        cards.map((c) => {
-          const it = items[c.jid] || {};
-          return el('div', { class: 'kcard', draggable: 'true',
-            ondragstart: (e) => e.dataTransfer.setData('text/plain', c.jid) }, [
-            el('div', { class: 'kname', text: displayName(c.jid) }),
-            el('div', { class: 'klast', text: c.conversation || '(sem mensagens)' }),
-            (it.tags && it.tags.length) ? el('div', { class: 'ktags' }, it.tags.map((t) => el('span', { class: 'tag', text: t }))) : null,
-            el('button', { class: 'ghost kreply', text: 'Responder', onclick: (e) => { e.stopPropagation(); switchToChatView(); openChat(c.jid); } }),
-          ]);
-        }));
-      board.appendChild(el('div', { class: 'kcol' }, [
-        el('h4', {}, [el('span', { text: col }), el('span', { class: 'chat-time', text: String(cards.length) })]),
-        cardBox,
-      ]));
-    });
-  }
-
-  // ---------- Agendador ----------
+  // ---------- Agendador (por conversa) ----------
   function toLocalInput(d) {
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -309,36 +265,6 @@
     $('#schedule-overlay').classList.remove('hidden');
   }
 
-  function loadSchedules() {
-    socket.emit('schedule:list', { id: APP.currentAccountId }, (list) => {
-      const box = $('#sched-list'); box.innerHTML = '';
-      if (!list || !list.length) { box.appendChild(el('div', { class: 'hint', text: 'Nenhum agendamento.' })); return; }
-      list.slice().reverse().forEach((s) => {
-        box.appendChild(el('div', { class: 'sched-item' }, [
-          el('div', {}, [
-            el('div', { text: (s.status === 'done' ? '✅ ' : s.status === 'failed' ? '⚠️ ' : '⏰ ') + displayName(s.jid) }),
-            el('div', { class: 'hint', text: new Date(s.at).toLocaleString('pt-BR') + ' · ' + (s.status || 'pending') }),
-            el('div', { class: 'klast', text: s.text }),
-          ]),
-          el('button', { class: 'ghost', text: 'Remover', onclick: () => {
-            socket.emit('schedule:remove', { id: APP.currentAccountId, scheduleId: s.id }, () => loadSchedules());
-          } }),
-        ]));
-      });
-    });
-  }
-
-  // ---------- Troca de visão ----------
-  function switchToChatView() {
-    $('#view-chat').classList.remove('hidden'); $('#view-kanban').classList.add('hidden');
-    $('#btn-view-chat').classList.add('active'); $('#btn-view-kanban').classList.remove('active');
-  }
-  function switchToKanbanView() {
-    $('#view-kanban').classList.remove('hidden'); $('#view-chat').classList.add('hidden');
-    $('#btn-view-kanban').classList.add('active'); $('#btn-view-chat').classList.remove('active');
-    renderKanban();
-  }
-
   // ---------- Eventos do servidor ----------
   socket.on('connect', () => {});
   socket.on('auth:required', () => $('#auth-overlay').classList.remove('hidden'));
@@ -350,14 +276,13 @@
     }
     const cur = APP.accounts.find((a) => a.id === APP.currentAccountId);
     if (cur && cur.status === 'connected') {
-      socket.emit('chat:list', { id: cur.id }, (chats) => { mergeChats(cur.id, chats); renderChats(); if (!$('#view-kanban').classList.contains('hidden')) renderKanban(); });
+      socket.emit('chat:list', { id: cur.id }, (chats) => { mergeChats(cur.id, chats); renderChats(); });
     }
   });
 
   socket.on('app:state', (st) => {
     APP.appState = st || APP.appState;
     renderContactPanel(); renderTemplates();
-    if (!$('#view-kanban').classList.contains('hidden')) renderKanban();
   });
 
   socket.on('account:code', ({ id, code }) => {
@@ -377,7 +302,7 @@
     if (status === 'logged_out') toast('Conta desconectada (logout no celular).');
   });
 
-  socket.on('chats:update', ({ id, chats }) => { mergeChats(id, chats); renderChats(); if (!$('#view-kanban').classList.contains('hidden')) renderKanban(); });
+  socket.on('chats:update', ({ id, chats }) => { mergeChats(id, chats); renderChats(); });
 
   socket.on('message:new', ({ id, message }) => {
     if (id !== APP.currentAccountId) return;
@@ -390,12 +315,9 @@
     else { APP.chatsMap[jid] = { jid, name: jid, conversation: message.text, lastMessageTimestamp: message.timestamp, unreadCount: message.fromMe ? 0 : 1 }; }
     APP.chatsArr = Object.values(APP.chatsMap).sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
     renderChats();
-    if (!$('#view-kanban').classList.contains('hidden')) renderKanban();
   });
 
   // ---------- Wire da UI ----------
-  $('#btn-view-chat').addEventListener('click', switchToChatView);
-  $('#btn-view-kanban').addEventListener('click', switchToKanbanView);
   $('#chat-search').addEventListener('input', renderChats);
   $('#btn-send').addEventListener('click', doSend);
   $('#composer-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } });
@@ -404,7 +326,6 @@
     $('#tpl-text').value = (APP.appState.templates[APP.currentAccountId] || []).join('\n');
     $('#tpl-overlay').classList.remove('hidden');
   });
-  $('#kanban-search').addEventListener('input', (e) => { APP.kanbanFilter = e.target.value; renderKanban(); });
 
   // Auth
   $('#auth-submit').addEventListener('click', () => {
@@ -431,17 +352,6 @@
     });
   });
 
-  // Colunas do Kanban
-  $('#btn-edit-columns').addEventListener('click', () => {
-    $('#cols-text').value = (APP.appState.columns[APP.currentAccountId] || []).join('\n');
-    $('#cols-overlay').classList.remove('hidden');
-  });
-  $('#cols-cancel').addEventListener('click', () => $('#cols-overlay').classList.add('hidden'));
-  $('#cols-save').addEventListener('click', () => {
-    const cols = $('#cols-text').value.split('\n').map((s) => s.trim()).filter(Boolean);
-    socket.emit('kanban:columns', { id: APP.currentAccountId, columns: cols }, () => $('#cols-overlay').classList.add('hidden'));
-  });
-
   // Respostas rápidas
   $('#tpl-cancel').addEventListener('click', () => $('#tpl-overlay').classList.add('hidden'));
   $('#tpl-save').addEventListener('click', () => {
@@ -462,8 +372,6 @@
 
   // Agendador
   $('#btn-schedule').addEventListener('click', openScheduleModal);
-  $('#btn-sched').addEventListener('click', () => { loadSchedules(); $('#sched-list-overlay').classList.remove('hidden'); });
-  $('#sched-list-close').addEventListener('click', () => $('#sched-list-overlay').classList.add('hidden'));
   $('#sched-cancel').addEventListener('click', () => $('#schedule-overlay').classList.add('hidden'));
   $('#sched-send').addEventListener('click', () => {
     const at = $('#sched-datetime').value;

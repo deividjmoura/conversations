@@ -3,8 +3,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { DATA_DIR } = require('./config');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'inbox.jsonl');
 const URL = process.env.WEBHOOK_URL || '';
 

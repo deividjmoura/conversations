@@ -14,6 +14,7 @@ const {
 } = require('@whiskeysockets/baileys');
 const { SimpleStore } = require('./store');
 const { serializeMessage, serializeChat } = require('./serialize');
+const { SESSIONS_DIR } = require('./config');
 
 const MEDIA_TYPES = {
   imageMessage: 'image', videoMessage: 'video', audioMessage: 'audio',
@@ -46,8 +47,6 @@ async function downloadMedia(rawMsg) {
 const MEDIA_SEND_KEY = {
   image: 'image', video: 'video', audio: 'audio', document: 'document', sticker: 'sticker',
 };
-
-const SESSIONS_DIR = path.join(__dirname, '..', 'sessions');
 
 function ensureDir(d) {
   fs.mkdirSync(d, { recursive: true });
