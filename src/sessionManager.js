@@ -134,7 +134,7 @@ class SessionManager {
     } catch (e) {
       clearInterval(writeTimer);
       this.onEvent('account:status', { id, status: 'error', error: String(e && e.message || e) });
-      return;
+      throw e;
     }
 
     store.bind(sock.ev);
